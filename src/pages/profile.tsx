@@ -1,45 +1,80 @@
+import { useEffect, useState } from "react";
 import AppLayout from "../layouts/AppLayout";
-
-const recentSessions = [
-  {
-    id: 1,
-    title: "Calculus Midterm Prep",
-    subject: "Mathematics",
-    time: "Today, 2:30 PM",
-    duration: "50m 00s",
-    status: "Completed",
-    icon: "check",
-  },
-  {
-    id: 2,
-    title: "Literature Essay Draft",
-    subject: "Literature",
-    time: "Yesterday, 10:00 AM",
-    duration: "1h 15m",
-    status: "In Progress",
-    icon: "spark",
-  },
-  {
-    id: 3,
-    title: "Physics Lab Report",
-    subject: "Physics",
-    time: "Oct 24, 4:15 PM",
-    duration: "45m 30s",
-    status: "Completed",
-    icon: "check",
-  },
-  {
-    id: 4,
-    title: "Computer Science Project",
-    subject: "Computer Science",
-    time: "Oct 22, 1:00 PM",
-    duration: "2h 00m",
-    status: "Paused",
-    icon: "pause",
-  },
-];
+import { supabase } from "../lib/supabase";
+import { getSessions, type StudySession } from "../lib/sessions";
 
 export default function ProfilePage() {
+  const [userEmail, setUserEmail] = useState("");
+  const [sessions, setSessions] = useState<StudySession[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    async function loadProfile() {
+      try {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+
+        setUserEmail(user?.email || "");
+
+        const sessionData = await getSessions();
+        setSessions(sessionData);
+      } catch (error) {
+        console.error("Profile load error:", error);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    loadProfile();
+  }, []);
+
+  const totalMinutes = sessions.reduce(
+    (sum, session) => sum + session.duration,
+    0
+  );
+
+  const totalHours = Math.floor(totalMinutes / 60);
+  const remainingMinutes = totalMinutes % 60;
+
+  const categoryMap = sessions.reduce<Record<string, number>>((acc, session) => {
+    acc[session.category] = (acc[session.category] || 0) + session.duration;
+    return acc;
+  }, {});
+
+  const topCategory =
+    Object.entries(categoryMap).sort((a, b) => b[1] - a[1])[0]?.[0] || "None";
+
+  const allTags = sessions.flatMap((session) => session.tags || []);
+  const tagCounts = allTags.reduce<Record<string, number>>((acc, tag) => {
+    acc[tag] = (acc[tag] || 0) + 1;
+    return acc;
+  }, {});
+
+  const mostUsedTags = Object.entries(tagCounts)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([tag]) => tag);
+
+  const displayName = userEmail ? userEmail.split("@")[0] : "User";
+
+  const handleSignOut = async () => {
+    await supabase.auth.signOut();
+    window.location.href = "/auth";
+  };
+
+  if (loading) {
+    return (
+      <AppLayout>
+        <section className="profile-page">
+          <div className="profile-container">
+            <p>Loading profile...</p>
+          </div>
+        </section>
+      </AppLayout>
+    );
+  }
+
   return (
     <AppLayout>
       <section className="profile-page">
@@ -49,7 +84,7 @@ export default function ProfilePage() {
               <div className="profile-card user-card">
                 <div className="avatar-wrap">
                   <img
-                    src="https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=300&q=80"
+                    src={`https://api.dicebear.com/7.x/initials/svg?seed=${displayName}`}
                     alt="Profile avatar"
                     className="profile-avatar"
                   />
@@ -58,8 +93,8 @@ export default function ProfilePage() {
                   </button>
                 </div>
 
-                <h2>Alex Morgan</h2>
-                <p className="profile-email">alex.morgan@university.edu</p>
+                <h2>{displayName}</h2>
+                <p className="profile-email">{userEmail}</p>
 
                 <button className="edit-profile-btn" type="button">
                   ✎ Edit Profile
@@ -88,7 +123,11 @@ export default function ProfilePage() {
 
                 <div className="settings-divider" />
 
-                <button className="settings-item signout" type="button">
+                <button
+                  className="settings-item signout"
+                  type="button"
+                  onClick={handleSignOut}
+                >
                   <span className="settings-icon">↪</span>
                   <span>Sign Out</span>
                 </button>
@@ -106,7 +145,9 @@ export default function ProfilePage() {
                       <span className="insight-trend">↗ 12%</span>
                     </div>
                     <p className="insight-label">Total Time</p>
-                    <h2>142h 30m</h2>
+                    <h2>
+                      {totalHours}h {remainingMinutes}m
+                    </h2>
                   </div>
 
                   <div className="insight-card">
@@ -114,8 +155,10 @@ export default function ProfilePage() {
                       <div className="insight-icon blue">📘</div>
                     </div>
                     <p className="insight-label">Top Category</p>
-                    <h2>Mathematics</h2>
-                    <span className="insight-subtext">45% of total time</span>
+                    <h2>{topCategory}</h2>
+                    <span className="insight-subtext">
+                      Based on your session duration
+                    </span>
                   </div>
 
                   <div className="insight-card">
@@ -125,9 +168,15 @@ export default function ProfilePage() {
                     <p className="insight-label">Most Used Tags</p>
 
                     <div className="tag-pills">
-                      <span>#midterm</span>
-                      <span>#deepwork</span>
-                      <span>#review</span>
+                      {mostUsedTags.length === 0 ? (
+                        <span>No tags yet</span>
+                      ) : (
+                        mostUsedTags.map((tag) => (
+                          <span key={tag}>
+                            #{tag.replace(/^#/, "")}
+                          </span>
+                        ))
+                      )}
                     </div>
                   </div>
                 </div>
@@ -136,41 +185,54 @@ export default function ProfilePage() {
               <section className="recent-card">
                 <div className="recent-header">
                   <h2>Recent Sessions</h2>
-                  <button className="view-all-link" type="button">
+                  <button
+                    className="view-all-link"
+                    type="button"
+                    onClick={() => {
+                      window.location.href = "/dashboard";
+                    }}
+                  >
                     View All
                   </button>
                 </div>
 
                 <div className="recent-list">
-                  {recentSessions.map((session) => (
-                    <div key={session.id} className="recent-item">
-                      <div className={`session-icon ${session.icon}`}>
-                        {session.icon === "check" && "✓"}
-                        {session.icon === "spark" && "✦"}
-                        {session.icon === "pause" && "❚❚"}
-                      </div>
+                  {sessions.length === 0 ? (
+                    <p>No recent sessions yet.</p>
+                  ) : (
+                    sessions.slice(0, 5).map((session) => (
+                      <div key={session.id} className="recent-item">
+                        <div className={`session-icon ${session.status}`}>
+                          {session.status === "completed" && "✓"}
+                          {session.status === "in_progress" && "✦"}
+                          {session.status === "planned" && "○"}
+                        </div>
 
-                      <div className="recent-info">
-                        <h3>{session.title}</h3>
-                        <p>
-                          {session.subject}
-                          <span className="dot-sep">•</span>
-                          {session.time}
-                        </p>
-                      </div>
+                        <div className="recent-info">
+                          <h3>{session.title}</h3>
+                          <p>
+                            {session.category}
+                            <span className="dot-sep">•</span>
+                            {new Date(session.created_at).toLocaleString()}
+                          </p>
+                        </div>
 
-                      <div className="recent-meta">
-                        <div className="recent-duration">{session.duration}</div>
-                        <span
-                          className={`status-pill ${session.status
-                            .toLowerCase()
-                            .replace(" ", "-")}`}
-                        >
-                          {session.status}
-                        </span>
+                        <div className="recent-meta">
+                          <div className="recent-duration">
+                            {Math.floor(session.duration / 60)}h{" "}
+                            {session.duration % 60}m
+                          </div>
+                          <span
+                            className={`status-pill ${session.status
+                              .toLowerCase()
+                              .replace("_", "-")}`}
+                          >
+                            {session.status.replace("_", " ").toUpperCase()}
+                          </span>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    ))
+                  )}
                 </div>
               </section>
             </main>

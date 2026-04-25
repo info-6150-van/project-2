@@ -3,8 +3,6 @@ import { Link, useLocation } from "react-router-dom";
 const navItems = [
   { label: "Dashboard", to: "/dashboard" },
   { label: "Create Session", to: "/session/create" },
-  { label: "Session Room", to: "/session/1" },
-  { label: "Edit Session", to: "/session/1/edit" },
   { label: "Profile", to: "/profile" },
 ];
 
@@ -35,9 +33,7 @@ export default function Navbar() {
         </nav>
 
         <div className="navbar__actions">
-          <button className="navbar__iconBtn" aria-label="Notifications">
-            🔔
-          </button>
+          <button className="navbar__iconBtn">🔔</button>
           <div className="navbar__avatar">L</div>
         </div>
       </div>

@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 import AppLayout from "../layouts/AppLayout";
-import { getSessions, type StudySession } from "../lib/sessions";
+import {
+  getSessions,
+  deleteSession,
+  type StudySession,
+} from "../lib/sessions";
 
 const activitySummary = [
   { day: "Mon", hours: 2 },
@@ -21,7 +25,6 @@ export default function DashboardPage() {
     async function loadSessions() {
       try {
         const data = await getSessions();
-        console.log("Dashboard sessions:", data);
         setSessions(data);
       } catch (error) {
         console.error("Load sessions error:", error);
@@ -32,6 +35,20 @@ export default function DashboardPage() {
 
     loadSessions();
   }, []);
+
+  const handleDelete = async (id: string) => {
+    const confirmed = confirm("Are you sure you want to delete this session?");
+    if (!confirmed) return;
+
+    try {
+      await deleteSession(id);
+      setSessions((prev) => prev.filter((session) => session.id !== id));
+      alert("Session deleted successfully.");
+    } catch (error) {
+      console.error("Delete session error:", error);
+      alert("Failed to delete session.");
+    }
+  };
 
   const categories = ["All", "Mathematics", "Python", "SQL", "English"];
 
@@ -54,7 +71,6 @@ export default function DashboardPage() {
     .size;
 
   const maxValue = Math.max(...activitySummary.map((item) => item.hours));
-
   const upcomingSessions = sessions.slice(0, 3);
 
   return (
@@ -171,7 +187,7 @@ export default function DashboardPage() {
                         <button
                           className="small-btn"
                           onClick={() => {
-                            window.location.href = `/session/detail?id=${session.id}`;
+                            window.location.href = `/session/${session.id}`;
                           }}
                         >
                           View
@@ -180,13 +196,18 @@ export default function DashboardPage() {
                         <button
                           className="small-btn"
                           onClick={() => {
-                            window.location.href = `/session/edit?id=${session.id}`;
+                            window.location.href = `/session/${session.id}/edit`;
                           }}
                         >
                           Edit
                         </button>
 
-                        <button className="small-btn danger">Delete</button>
+                        <button
+                          className="small-btn danger"
+                          onClick={() => handleDelete(session.id)}
+                        >
+                          Delete
+                        </button>
                       </div>
                     </div>
                   ))

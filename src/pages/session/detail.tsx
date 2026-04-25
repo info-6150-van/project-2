@@ -1,19 +1,53 @@
 import { useEffect, useMemo, useState } from "react";
 import AppLayout from "../../layouts/AppLayout";
+import { getSessionById, type StudySession } from "../../lib/sessions";
 
-const TOTAL_SECONDS = 50 * 60;
+type GoalItem = {
+  id: number;
+  text: string;
+  completed: boolean;
+};
 
 export default function SessionDetailPage() {
-  const [secondsLeft, setSecondsLeft] = useState(32 * 60 + 45);
+  const [session, setSession] = useState<StudySession | null>(null);
+  const [secondsLeft, setSecondsLeft] = useState(0);
   const [isRunning, setIsRunning] = useState(true);
   const [notes, setNotes] = useState("");
-  const [goals, setGoals] = useState([
-    { id: 1, text: "Review Chapters 4-5 on derivatives", completed: false },
-    { id: 2, text: "Complete practice problems 1-15", completed: false },
-  ]);
+  const [goals, setGoals] = useState<GoalItem[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!isRunning) return;
+    async function loadSession() {
+      try {
+        const id = window.location.pathname.split("/").pop();
+
+        if (!id) {
+          throw new Error("Missing session id");
+        }
+
+        const data = await getSessionById(id);
+
+        setSession(data);
+        setSecondsLeft(data.duration * 60);
+        setGoals(
+          (data.goals || []).map((goal, index) => ({
+            id: index + 1,
+            text: goal,
+            completed: false,
+          }))
+        );
+      } catch (error) {
+        console.error("Load session detail error:", error);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    loadSession();
+  }, []);
+
+  useEffect(() => {
+    if (!isRunning || secondsLeft <= 0) return;
 
     const timer = window.setInterval(() => {
       setSecondsLeft((prev) => {
@@ -21,12 +55,17 @@ export default function SessionDetailPage() {
           window.clearInterval(timer);
           return 0;
         }
+
         return prev - 1;
       });
     }, 1000);
 
     return () => window.clearInterval(timer);
-  }, [isRunning]);
+  }, [isRunning, secondsLeft]);
+
+  const totalSeconds = useMemo(() => {
+    return session ? session.duration * 60 : 1;
+  }, [session]);
 
   const formattedTime = useMemo(() => {
     const minutes = Math.floor(secondsLeft / 60);
@@ -39,8 +78,9 @@ export default function SessionDetailPage() {
   }, [secondsLeft]);
 
   const progress = useMemo(() => {
-    return secondsLeft / TOTAL_SECONDS;
-  }, [secondsLeft]);
+    if (!totalSeconds) return 0;
+    return secondsLeft / totalSeconds;
+  }, [secondsLeft, totalSeconds]);
 
   const radius = 136;
   const normalizedRadius = radius;
@@ -61,7 +101,7 @@ export default function SessionDetailPage() {
 
   const handleStop = () => {
     setIsRunning(false);
-    setSecondsLeft(TOTAL_SECONDS);
+    setSecondsLeft(totalSeconds);
   };
 
   const handleSkip = () => {
@@ -73,6 +113,30 @@ export default function SessionDetailPage() {
     setNotes("");
   };
 
+  if (loading) {
+    return (
+      <AppLayout>
+        <section className="focus-session-page">
+          <div className="focus-session-container">
+            <p>Loading session...</p>
+          </div>
+        </section>
+      </AppLayout>
+    );
+  }
+
+  if (!session) {
+    return (
+      <AppLayout>
+        <section className="focus-session-page">
+          <div className="focus-session-container">
+            <p>Session not found.</p>
+          </div>
+        </section>
+      </AppLayout>
+    );
+  }
+
   return (
     <AppLayout>
       <section className="focus-session-page">
@@ -80,11 +144,11 @@ export default function SessionDetailPage() {
           <div className="focus-session-grid">
             <div className="focus-session-main">
               <div className="focus-session-breadcrumb">
-                <span className="focus-subject-badge">MATHEMATICS</span>
-                <span className="focus-breadcrumb-separator">•</span>
-                <span className="focus-breadcrumb-text">
-                  Calculus Midterm Prep
+                <span className="focus-subject-badge">
+                  {session.category.toUpperCase()}
                 </span>
+                <span className="focus-breadcrumb-separator">•</span>
+                <span className="focus-breadcrumb-text">{session.title}</span>
               </div>
 
               <h1 className="focus-session-title">Focus Session</h1>
@@ -114,7 +178,9 @@ export default function SessionDetailPage() {
 
                   <div className="focus-timer-content">
                     <div className="focus-timer-value">{formattedTime}</div>
-                    <div className="focus-timer-meta">◔ Planned: 50 min</div>
+                    <div className="focus-timer-meta">
+                      ◔ Planned: {session.duration} min
+                    </div>
                   </div>
                 </div>
               </div>
@@ -160,18 +226,22 @@ export default function SessionDetailPage() {
                 </div>
 
                 <div className="focus-goal-list">
-                  {goals.map((goal) => (
-                    <label key={goal.id} className="focus-goal-item">
-                      <input
-                        type="checkbox"
-                        checked={goal.completed}
-                        onChange={() => toggleGoal(goal.id)}
-                      />
-                      <span className={goal.completed ? "completed" : ""}>
-                        {goal.text}
-                      </span>
-                    </label>
-                  ))}
+                  {goals.length === 0 ? (
+                    <p>No goals for this session.</p>
+                  ) : (
+                    goals.map((goal) => (
+                      <label key={goal.id} className="focus-goal-item">
+                        <input
+                          type="checkbox"
+                          checked={goal.completed}
+                          onChange={() => toggleGoal(goal.id)}
+                        />
+                        <span className={goal.completed ? "completed" : ""}>
+                          {goal.text}
+                        </span>
+                      </label>
+                    ))
+                  )}
                 </div>
               </div>
 

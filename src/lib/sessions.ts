@@ -16,17 +16,18 @@ export interface StudySession {
   updated_at: string;
 }
 
-export async function getSessions() {
+export async function getSessions(): Promise<StudySession[]> {
   const { data, error } = await supabase
     .from("sessions")
     .select("*")
     .order("created_at", { ascending: false });
 
   if (error) throw error;
-  return data;
+
+  return (data ?? []) as StudySession[];
 }
 
-export async function getSessionById(id: string) {
+export async function getSessionById(id: string): Promise<StudySession> {
   const { data, error } = await supabase
     .from("sessions")
     .select("*")
@@ -34,7 +35,8 @@ export async function getSessionById(id: string) {
     .single();
 
   if (error) throw error;
-  return data;
+
+  return data as StudySession;
 }
 
 export async function createSession(payload: {
@@ -45,26 +47,27 @@ export async function createSession(payload: {
   description: string;
   tags: string[];
   goals: string[];
-}) {
+}): Promise<StudySession> {
   const {
     data: { user },
+    error: userError,
   } = await supabase.auth.getUser();
 
+  if (userError) throw userError;
   if (!user) throw new Error("Not logged in");
 
   const { data, error } = await supabase
     .from("sessions")
-    .insert([
-      {
-        user_id: user.id,
-        ...payload,
-      },
-    ])
+    .insert({
+      user_id: user.id,
+      ...payload,
+    })
     .select()
     .single();
 
   if (error) throw error;
-  return data;
+
+  return data as StudySession;
 }
 
 export async function updateSession(
@@ -78,7 +81,7 @@ export async function updateSession(
     tags: string[];
     goals: string[];
   }>
-) {
+): Promise<StudySession> {
   const { data, error } = await supabase
     .from("sessions")
     .update({
@@ -90,11 +93,15 @@ export async function updateSession(
     .single();
 
   if (error) throw error;
-  return data;
+
+  return data as StudySession;
 }
 
-export async function deleteSession(id: string) {
-  const { error } = await supabase.from("sessions").delete().eq("id", id);
+export async function deleteSession(id: string): Promise<void> {
+  const { error } = await supabase
+    .from("sessions")
+    .delete()
+    .eq("id", id);
 
   if (error) throw error;
 }

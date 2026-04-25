@@ -1,19 +1,59 @@
-import {  useState } from "react";
+import { useEffect, useState } from "react";
 import type { KeyboardEvent } from "react";
 import AppLayout from "../../layouts/AppLayout";
+import {
+  getSessionById,
+  updateSession,
+  deleteSession,
+  type StudySession,
+} from "../../lib/sessions";
 
 export default function SessionEditPage() {
-  const [sessionName, setSessionName] = useState("Calculus Midterm Prep");
+  const [sessionId, setSessionId] = useState("");
+  const [sessionName, setSessionName] = useState("");
   const [category, setCategory] = useState("Mathematics");
   const [duration, setDuration] = useState("50");
   const [goalInput, setGoalInput] = useState("");
-  const [goals, setGoals] = useState<string[]>([
-    "Review Chapters 4-5 on derivatives",
-    "Complete practice problems 1-15",
-  ]);
-
+  const [goals, setGoals] = useState<string[]>([]);
   const [tagInput, setTagInput] = useState("");
-  const [tags, setTags] = useState<string[]>(["#midterm", "#urgent"]);
+  const [tags, setTags] = useState<string[]>([]);
+  const [originalSession, setOriginalSession] = useState<StudySession | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    async function loadSession() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const queryId = params.get("id");
+
+        const pathParts = window.location.pathname.split("/").filter(Boolean);
+        const pathId = pathParts.length >= 3 ? pathParts[1] : "";
+
+        const id = queryId || pathId;
+
+        if (!id) {
+          throw new Error("Missing session id");
+        }
+
+        const data = await getSessionById(id);
+
+        setSessionId(data.id);
+        setOriginalSession(data);
+        setSessionName(data.title);
+        setCategory(data.category);
+        setDuration(String(data.duration));
+        setGoals(data.goals || []);
+        setTags((data.tags || []).map((tag) => (tag.startsWith("#") ? tag : `#${tag}`)));
+      } catch (error) {
+        console.error("Load edit session error:", error);
+        alert("Failed to load session.");
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    loadSession();
+  }, []);
 
   const addGoal = () => {
     const trimmed = goalInput.trim();
@@ -64,41 +104,79 @@ export default function SessionEditPage() {
   };
 
   const handleCancel = () => {
-    setSessionName("Calculus Midterm Prep");
-    setCategory("Mathematics");
-    setDuration("50");
-    setGoals([
-      "Review Chapters 4-5 on derivatives",
-      "Complete practice problems 1-15",
-    ]);
-    setTags(["#midterm", "#urgent"]);
+    if (!originalSession) return;
+
+    setSessionName(originalSession.title);
+    setCategory(originalSession.category);
+    setDuration(String(originalSession.duration));
+    setGoals(originalSession.goals || []);
+    setTags((originalSession.tags || []).map((tag) => (tag.startsWith("#") ? tag : `#${tag}`)));
     setGoalInput("");
     setTagInput("");
   };
 
-  const handleUpdate = () => {
-    const updatedSession = {
-      sessionName,
-      category,
-      duration,
-      goals,
-      tags,
-    };
+  const handleUpdate = async () => {
+    if (!sessionId) return;
 
-    console.log("Updated session:", updatedSession);
-    alert("Session updated successfully! (mock)");
+    if (!sessionName.trim()) {
+      alert("Please enter a session name.");
+      return;
+    }
+
+    const durationNumber = Number(duration);
+
+    if (!durationNumber || durationNumber <= 0) {
+      alert("Please enter a valid duration.");
+      return;
+    }
+
+    try {
+      await updateSession(sessionId, {
+        title: sessionName.trim(),
+        category,
+        duration: durationNumber,
+        goals: goals.filter((goal) => goal.trim()),
+        tags: tags.map((tag) => tag.replace(/^#/, "")),
+      });
+
+      alert("Session updated successfully!");
+      window.location.href = "/dashboard";
+    } catch (error) {
+      console.error("Update session error:", error);
+      alert("Failed to update session.");
+    }
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
+    if (!sessionId) return;
+
     const confirmed = window.confirm(
       "Are you sure you want to delete this session?"
     );
 
-    if (confirmed) {
-      console.log("Deleted session");
-      alert("Session deleted! (mock)");
+    if (!confirmed) return;
+
+    try {
+      await deleteSession(sessionId);
+      alert("Session deleted!");
+      window.location.href = "/dashboard";
+    } catch (error) {
+      console.error("Delete session error:", error);
+      alert("Failed to delete session.");
     }
   };
+
+  if (loading) {
+    return (
+      <AppLayout>
+        <section className="edit-session-page">
+          <div className="edit-session-container">
+            <p>Loading session...</p>
+          </div>
+        </section>
+      </AppLayout>
+    );
+  }
 
   return (
     <AppLayout>
@@ -108,10 +186,10 @@ export default function SessionEditPage() {
             <div className="edit-session-header">
               <div>
                 <h1>Edit Session</h1>
-                <p>Update details for "Calculus Midterm Prep"</p>
+                <p>Update details for "{sessionName}"</p>
               </div>
 
-              <span className="updated-time">Last updated: 2 hours ago</span>
+              <span className="updated-time">Last updated recently</span>
             </div>
 
             <div className="edit-session-body">
@@ -222,10 +300,7 @@ export default function SessionEditPage() {
                     {tags.map((tag) => (
                       <span key={tag} className="tag-chip neutral">
                         {tag}
-                        <button
-                          type="button"
-                          onClick={() => removeTag(tag)}
-                        >
+                        <button type="button" onClick={() => removeTag(tag)}>
                           ×
                         </button>
                       </span>
