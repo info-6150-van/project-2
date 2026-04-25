@@ -1,23 +1,40 @@
-import {
-  type AnyRoute,
-  createRouter,
-  RouterProvider as TanRouterProvider,
-} from "@tanstack/react-router";
-import { routeTree } from "./pages";
+import { createBrowserRouter, Navigate } from "react-router-dom";
+import AuthPage from "./pages/auth";
+import DashboardPage from "./pages/dashboard";
+import CreateSessionPage from "./pages/session/create";
+import ProfilePage from "./pages/profile";
+import SessionDetailPage from "./pages/session/detail";
+import SessionEditPage from "./pages/session/edit";
 
-export function createTree(
-  parent: AnyRoute,
-  ...createFns: ((parent: AnyRoute) => AnyRoute)[]
-) {
-  return parent.addChildren(createFns.map((fn) => fn(parent)));
-}
+const router = createBrowserRouter([
+  {
+    path: "/",
+    element: <Navigate to="/dashboard" replace />,
+  },
+  {
+    path: "/auth",
+    element: <AuthPage />,
+  },
+  {
+    path: "/dashboard",
+    element: <DashboardPage />,
+  },
+  {
+    path: "/session/create",
+    element: <CreateSessionPage />,
+  },
+  {
+    path: "/profile",
+    element: <ProfilePage />,
+  },
+  {
+    path: "/session/:id",
+    element: <SessionDetailPage />,
+  },
+  {
+    path: "/session/:id/edit",
+    element: <SessionEditPage />,
+  },
+]);
 
-const router = createRouter({
-  routeTree,
-  defaultPreload: "intent",
-  scrollRestoration: true,
-});
-
-export function RouterProvider() {
-  return <TanRouterProvider router={router} />;
-}
+export default router;
