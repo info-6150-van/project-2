@@ -1,0 +1,5 @@
+test/
+api/**/*.test.ts
+src/**/*.test.ts
+docs/
+.claude/
